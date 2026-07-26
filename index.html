@@ -1,0 +1,471 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>AI Photo Body Analyzer</title>
+  <link rel="icon" type="image/x-icon" href="favicon.ico">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://js.puter.com/v2/"></script>
+
+<style>
+    /* Basic visual theme */
+    body {
+	background: linear-gradient(135deg, #0f172a, #1e293b);
+	color: white;
+	font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+}
+
+.card {
+	background: #1f2937;
+}
+
+.thumb {
+	max-width: 180px;
+	max-height: 180px;
+	border-radius: 8px;
+	border: 2px solid #374151;
+}
+
+    /* Printing rules: allow normal flow so content paginates naturally */
+@page {
+	margin: 20mm; /* provide printable margins */;
+}
+
+@media print {
+      /* Make printed page white and use black text */
+	body {
+		background: white !important;
+		color: black !important;
+	}
+
+	.card {
+		background: transparent !important;
+		box-shadow: none !important;
+		color: black !important;
+	}
+
+      /* Hide interactive UI during print */
+	.app-controls,
+      .no-print {
+		display: none !important;
+	}
+
+      /* Show header, thumbs, result and footer as normal flow */
+	.print-header {
+		display: block !important;
+		margin-bottom: 8px;
+		color: black !important;
+	}
+
+	.print-title {
+		font-size: 18pt;
+		margin: 0 0 4px 0;
+		color: black !important;
+	}
+
+	.print-meta {
+		font-size: 10pt;
+		margin: 0;
+		color: #222 !important;
+	}
+
+      /* Thumbnails should not break across pages */
+	#thumbs {
+		display: flex !important;
+		gap: 12px;
+		margin-bottom: 12px;
+	}
+
+	.thumb {
+		page-break-inside: avoid;
+		break-inside: avoid;
+		-webkit-print-color-adjust: exact;
+	}
+
+      /* Result area should flow across pages */
+	#result {
+		background: transparent !important;
+		color: black !important;
+		box-shadow: none !important;
+	}
+
+      /* Avoid page breaks inside certain elements */
+	h1, h2, h3 {
+		page-break-after: avoid;
+	}
+
+	p, ul, ol, li, table, pre, blockquote {
+		orphans: 2;
+		widows: 2;
+		page-break-inside: avoid;
+		break-inside: avoid;
+	}
+
+      /* Ensure images/tables don't get split mid-element */
+      img, table { page-break-inside: avoid; break-inside: avoid; }
+
+      /* Footer prints in flow (end of document) */
+      footer.print-footer { display: block !important; margin-top: 18px; color: #222 !important; }
+
+      /* Use black for inline strong/emphasis in print */
+      strong, b { color: black !important; }
+      em, i { color: black !important; }
+    }
+
+    /* Small UI niceties (non-print) */
+    .grid .field { display: flex; gap: 8px; align-items: center; }
+  </style>
+</head>
+<body class="flex justify-center items-start min-h-screen p-6">
+  <div class="card w-full max-w-3xl p-6 rounded-xl shadow-xl">
+
+    <!-- App title (visible on-screen; hidden in print via .no-print) -->
+    <h1 class="text-3xl font-bold text-center mb-6 no-print">Body 💪🏼 Analyzer</h1>
+
+    <!-- Print header: displayed at top of printed output (in-flow) -->
+    <div class="print-header" id="printHeader" style="display:none">
+      <h1 id="printTitle" class="print-title"></h1>
+      <p id="printMeta" class="print-meta"></p>
+    </div>
+
+    <!-- Controls container; hidden during print (.app-controls) -->
+    <div class="app-controls">
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
+        <div class="field">
+          <select id="gender" class="p-2 rounded text-black">
+            <option value="male" selected>Male</option>
+            <option value="female">Female</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <input id="age" type="number" placeholder="Age" class="p-2 rounded text-black w-full" />
+        </div>
+
+        <div class="field">
+          <input id="weight" type="number" placeholder="Weight (kg)" class="p-2 rounded text-black w-full" />
+        </div>
+
+        <div class="field">
+          <input id="length" type="number" placeholder="Length (cm)" class="p-2 rounded text-black w-full" />
+        </div>
+
+        <div class="field">
+          <input id="fat" type="number" placeholder="Option: Fat Mass" class="flex-1 p-2 rounded text-black" />
+          <select id="fattype" class="p-2 rounded text-black">
+            <option value="kg" selected>kg</option>
+            <option value="%">%</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <input id="muscle" type="number" placeholder="Option: Muscle Mass" class="flex-1 p-2 rounded text-black" />
+          <select id="muscletype" class="p-2 rounded text-black">
+            <option value="kg" selected>kg</option>
+            <option value="%">%</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <input id="skelet" type="number" placeholder="Option: Skeletal Muscle Mass" class="flex-1 p-2 rounded text-black" />
+          <select id="skelettype" class="p-2 rounded text-black">
+            <option value="kg" selected>kg</option>
+            <option value="%">%</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <input id="bone" type="number" placeholder="Option: Bone mass" class="flex-1 p-2 rounded text-black" />
+          <select id="bonetype" class="p-2 rounded text-black">
+            <option value="kg" selected>kg</option>
+            <option value="%">%</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <input id="fatfree" type="number" placeholder="Option: Fat-free mass" class="flex-1 p-2 rounded text-black" />
+          <select id="fatfreetype" class="p-2 rounded text-black">
+            <option value="kg" selected>kg</option>
+            <option value="%">%</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <input id="subcutan" type="number" placeholder="Option: Subcutaneous fat" class="flex-1 p-2 rounded text-black" />
+          <select id="subcutantype" class="p-2 rounded text-black">
+            <option value="%" selected>%</option>
+            <option value="kg">kg</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <input id="visceral" type="number" placeholder="Option: Visceral fat (number)" class="p-2 rounded text-black w-full" />
+        </div>
+
+        <div class="field">
+          <input id="whr" type="number" placeholder="Option: Waist-hip-ratio (number)" class="p-2 rounded text-black w-full" />
+        </div>
+      </div>
+
+      <input id="images" type="file" multiple accept="image/*" class="mb-4 w-full p-2 bg-white text-black rounded" />
+      <div id="msg" class="mt-2 hidden text-red-400"></div>
+
+      <div class="flex gap-2 mb-4">
+        <button id="analyzeBtn" class="flex-1 bg-indigo-600 py-3 rounded font-bold hover:bg-indigo-500 transition"> 🔍 Analyze Body </button>
+        <button id="printBtn" style="display:none" class="bg-gray-600 px-4 py-3 rounded font-bold hover:bg-gray-500 transition"> 🖨️ Print </button>
+        <button id="resetBtn" style="display:none" class="bg-red-600 px-4 py-3 rounded font-bold hover:bg-red-500 transition"> ❌ Clear Photos </button>
+      </div>
+    </div>
+
+    <!-- Thumbnails and result are printed and flow naturally across pages -->
+    <div id="thumbs" class="flex gap-2 mb-4"></div>
+
+    <p class="text-sm text-gray-300 mb-4 no-print">📸 Upload 1 to 3 Photos (Preferably Front, Side and Back)</p>
+
+    <div id="result" class="mt-2 bg-gray-800 p-4 rounded text-white"></div>
+
+    <footer class="print-footer mt-6 text-gray-300">
+      <p>&copy;
+        <script>document.write(new Date().getFullYear())</script> <a href="https://magdajan.eu/jan/analyze_body/">Body AI Analyzer</a> by Jan, using <i>gemini-2.5-flash</i>
+      </p>
+    </footer>
+
+    <!-- Hidden inputs for compatibility -->
+    <input id="img1" type="hidden" />
+    <input id="img2" type="hidden" />
+    <input id="img3" type="hidden" />
+
+  </div>
+
+  <script>
+    // --- UI behavior & printing helpers ---
+    let imagesDataUrls = [];
+
+    const analyzeBtn = document.getElementById("analyzeBtn");
+    const printBtn = document.getElementById("printBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const imagesInput = document.getElementById("images");
+    const msgEl = document.getElementById("msg");
+
+    function showMsg(text, color = "red") {
+      msgEl.textContent = text;
+      msgEl.classList.remove("hidden");
+      msgEl.style.color = color;
+    }
+
+    function renderThumbs(dataUrls) {
+      const thumbs = document.getElementById("thumbs");
+      thumbs.innerHTML = "";
+      dataUrls.forEach((d, i) => {
+        const img = document.createElement("img");
+        img.src = d;
+        img.alt = "Photo " + (i + 1);
+        img.className = "thumb";
+        thumbs.appendChild(img);
+      });
+    }
+
+    function fileToDataURL(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => { reader.abort(); reject(new Error("Error reading file")); };
+        reader.onload = () => resolve(reader.result);
+        reader.readAsDataURL(file);
+      });
+    }
+
+    imagesInput.addEventListener("change", async (e) => {
+      const files = [...e.target.files];
+      if (files.length < 1 || files.length > 3) {
+        return showMsg("Upload 1 to 3 photos (front, side, back)", "orangered");
+      }
+      try {
+        const promises = files.map(fileToDataURL);
+        const dataUrls = await Promise.all(promises);
+        imagesDataUrls = dataUrls;
+        renderThumbs(imagesDataUrls);
+        document.getElementById("img1").value = imagesDataUrls[0] || "";
+        document.getElementById("img2").value = imagesDataUrls[1] || "";
+        document.getElementById("img3").value = imagesDataUrls[2] || "";
+        printBtn.style.display = "inline-block";
+        resetBtn.style.display = "inline-block";
+        showMsg("✅ Photos loaded", "lightgreen");
+      } catch (err) {
+        showMsg("Error loading photos: " + (err.message || err), "orangered");
+      }
+    });
+
+    resetBtn.addEventListener("click", () => {
+      imagesDataUrls = [];
+      imagesInput.value = "";
+      renderThumbs([]);
+      document.getElementById("img1").value = "";
+      document.getElementById("img2").value = "";
+      document.getElementById("img3").value = "";
+      document.getElementById("result").innerHTML = "";
+      document.getElementById("result").classList.add("hidden");
+      printBtn.style.display = "none";
+      resetBtn.style.display = "none";
+      showMsg("🔄 Session reset", "lightgreen");
+    });
+
+    analyzeBtn.addEventListener("click", async () => {
+      analyzeBtn.disabled = true;
+      analyzeBtn.textContent = "⏳ Analyze in progress...";
+
+      const gender = document.getElementById("gender").value;
+      const ageVal = document.getElementById("age").value;
+      const weightVal = document.getElementById("weight").value;
+      const lengthVal = document.getElementById("length").value;
+
+      const fat = document.getElementById("fat").value;
+      const fattype = document.getElementById("fattype").value;
+      const muscle = document.getElementById("muscle").value;
+      const muscletype = document.getElementById("muscletype").value;
+      const skelet = document.getElementById("skelet").value;
+      const skelettype = document.getElementById("skelettype").value;
+      const bone = document.getElementById("bone").value;
+      const bonetype = document.getElementById("bonetype").value;
+      const fatfree = document.getElementById("fatfree").value;
+      const fatfreetype = document.getElementById("fatfreetype").value;
+      const subcutan = document.getElementById("subcutan").value;
+      const subcutantype = document.getElementById("subcutantype").value;
+      const visceral = document.getElementById("visceral").value;
+      const whr = document.getElementById("whr").value;
+
+      const age = ageVal ? parseInt(ageVal, 10) : null;
+      const weight = weightVal ? parseInt(weightVal, 10) : null;
+      const length = lengthVal ? parseInt(lengthVal, 10) : null;
+
+      if (!imagesDataUrls || imagesDataUrls.length === 0) {
+        showMsg("Upload at least 1 photo.", "orangered");
+        analyzeBtn.disabled = false;
+        analyzeBtn.textContent = "🔍 Analyze Body";
+        return;
+      }
+
+      const prompt = `
+You are an elite fitness coach and body composition specialist.
+
+Analyze the person based on the image(s) and the data from a Renpho MorphoScan Nova scale.
+
+User data:
+- Gender: ${gender}
+- Age: ${age !== null ? age : "Not Provided"}
+- Weight: ${weight !== null ? weight + " kg"  : "Not Provided"}
+- Length: ${length !== null ? length + " cm" : "Not Provided"}
+- Scale Body Fat Mass: ${fat !== null ? fat + fattype : "Not Provided"}
+- Scale Muscle Mass: ${muscle !== null ? muscle + muscletype : "Not Provided"}
+- Scale Skeletal Muscle Mass: ${skelet !== null ? skelet + skelettype : "Not Provided"}
+- Scale Bone Mass: ${bone !== null ? bone + bonetype : "Not Provided"}
+- Scale Fat-Free Mass: ${fatfree !== null ? fatfree + fatfreetype : "Not Provided"}
+- Scale Subcutaneous Mass: ${subcutan !== null ? subcutan + subcutantype : "Not Provided"}
+- Scale Visceral Fat: ${visceral !== null ? visceral : "Not Provided"}
+- Scale Waist-to-Hip Ratio: ${whr !== null ? whr : "Not Provided"}
+
+Return a structured report with:
+- Body type
+- Comparison with the scale data, including your estimated Body Fat Mass (kg), your estimated Muscle Mass (kg) and your estimated Skeletal Muscle Mass (kg)
+- Muscle development
+- Proportions
+- Posture
+- Esthetics
+- Comparison with the age group
+- Health indicators
+- Weak points
+- Improvement plan
+
+IMPORTANT:
+- be realistic
+- do NOT guess extreme values
+- avoid overconfidence and state uncertainty when needed
+- no fluff, no vague advice
+`;
+
+      try {
+        // call to puter.ai.chat (images are in imagesDataUrls)
+        const media = imagesDataUrls.filter(Boolean);
+        const output = await puter.ai.chat(prompt, media, { model: "google/gemini-2.5-flash" });
+
+        let text = output?.message?.content || String(output || "");
+        // very small markdown -> HTML conversion
+        let html = text
+          .replace(/^### (.*?)$/gm, "<h3 class='text-xl font-bold mt-4 mb-2'>$1</h3>")
+          .replace(/^## (.*?)$/gm, "<h2 class='text-2xl font-bold mt-4 mb-2'>$1</h2>")
+          .replace(/^# (.*?)$/gm, "<h1 class='text-3xl font-bold mt-4 mb-2'>$1</h1>")
+          .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
+          .replace(/\*(.*?)\*/g, "<em>$1</em>")
+          .replace(/^---$/gm, "<hr>")
+          .replace(/^\* (.*?)$/gm, "<li class='ml-4'>$1</li>")
+          .replace(/^- (.*?)$/gm, "<li class='ml-4'>$1</li>")
+          .replace(/(<li[^>]*>.*?<\/li>)/s, "<ul class='list-disc'>$1</ul>")
+          .replace(/\n\n/g, "</p><p>");
+        html = `<p>${html}</p>`;
+
+        const resultDiv = document.getElementById("result");
+        resultDiv.innerHTML = html;
+        resultDiv.classList.remove("hidden");
+
+        printBtn.style.display = "inline-block";
+        resetBtn.style.display = "inline-block";
+        showMsg("✅ Analysis ready", "lightgreen");
+      } catch (err) {
+        console.error(err);
+        showMsg("❌ Error: " + (err?.message || String(err)), "red");
+      } finally {
+        analyzeBtn.disabled = false;
+        analyzeBtn.textContent = "🔍 Analyze Body";
+      }
+    });
+
+    // --- Print helpers (in-flow header) ---
+    function preparePrintHeader() {
+      const printHeader = document.getElementById("printHeader");
+      const printTitle = document.getElementById("printTitle");
+      const printMeta = document.getElementById("printMeta");
+      const gender = document.getElementById("gender").value;
+      const now = new Date();
+      const datum = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
+      // Use document.title or a custom title
+      printTitle.textContent = document.title || `Body Analysis`;
+      printMeta.textContent = `${datum}, ${gender}`;
+      printHeader.style.display = "block";
+    }
+
+    function cleanupPrintHeader() {
+      const printHeader = document.getElementById("printHeader");
+      if (printHeader) printHeader.style.display = "none";
+    }
+
+    printBtn.addEventListener("click", () => {
+      // set a document.title helpful for PDF filename
+      const gender = document.getElementById("gender").value;
+      const now = new Date();
+      const datum = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
+      document.title = `BodyAnalysis, ${datum}, ${gender}`;
+
+      preparePrintHeader();
+
+      // Try to cleanup after print (most browsers fire afterprint)
+      if (window.matchMedia) {
+        window.addEventListener("afterprint", cleanupPrintHeader, { once: true });
+        window.addEventListener("beforeprint", preparePrintHeader);
+      } else {
+        window.onafterprint = cleanupPrintHeader;
+      }
+
+      window.print();
+
+      // fallback cleanup
+      setTimeout(cleanupPrintHeader, 1500);
+    });
+
+    // Also show print header when user uses browser print
+    if (window.matchMedia) {
+      window.addEventListener("beforeprint", preparePrintHeader);
+      window.addEventListener("afterprint", cleanupPrintHeader);
+    }
+  </script>
+</body>
+</html>
